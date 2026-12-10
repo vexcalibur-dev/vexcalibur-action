@@ -208,6 +208,13 @@ class DependencyLockTests(unittest.TestCase):
         self.assertEqual(configuration["schedule"], ["* 8-11 * * 1"])
         self.assertEqual(configuration["prHourlyLimit"], 2)
         self.assertEqual(configuration["minimumReleaseAge"], "5 days")
+        refresh_script = (ROOT / "scripts/refresh-requirements.sh").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn(
+            f'--exclude-newer "{configuration["minimumReleaseAge"]}"',
+            refresh_script,
+        )
         self.assertEqual(
             configuration["minimumReleaseAgeBehaviour"], "timestamp-required"
         )
@@ -733,6 +740,18 @@ class ReleaseWorkflowBoundaryTests(unittest.TestCase):
             encoding="utf-8"
         )
         self.assertIn(f"--python-version {tool_versions['python']}", refresh_script)
+        for lock_filename in (
+            "requirements-release.txt",
+            "requirements-dev.txt",
+            "requirements-fuzz.txt",
+        ):
+            with self.subTest(lock=lock_filename):
+                compile_command = (
+                    (ROOT / lock_filename).read_text(encoding="utf-8").splitlines()[1]
+                )
+                self.assertIn(
+                    f"--python-version={tool_versions['python']} ", compile_command
+                )
 
     def test_artifact_digest_is_verified_at_each_boundary(self) -> None:
         generator = self.jobs["generate-release-notes"]

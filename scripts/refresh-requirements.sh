@@ -24,11 +24,14 @@ compile_lock() {
   local published_output_path="$3"
   local custom_compile_command
 
-  custom_compile_command="uv pip compile --python-version=3.14.5 --universal --constraints=requirements-build-constraints.txt --generate-hashes --output-file=${published_output_path} ${input_path}"
+  custom_compile_command="uv pip compile --python-version=3.14.11 --universal --constraints=requirements-build-constraints.txt --generate-hashes --output-file=${published_output_path} ${input_path}"
 
+  # Skip releases younger than Renovate's minimumReleaseAge so a manual refresh
+  # follows the same rule as Renovate's updates.
   uv pip compile \
     --quiet \
-    --python-version 3.14.5 \
+    --exclude-newer "5 days" \
+    --python-version 3.14.11 \
     --universal \
     --constraints=requirements-build-constraints.txt \
     --generate-hashes \
