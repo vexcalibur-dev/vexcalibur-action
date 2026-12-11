@@ -43,7 +43,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
-          python-version: "3.14.5"
+          python-version: "3.14.11"
 
       - name: Install development dependencies
         run: >-
@@ -128,7 +128,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
-          python-version: "3.14.5"
+          python-version: "3.14.11"
 
       - name: Install development dependencies
         run: >-
@@ -156,7 +156,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
-          python-version: "3.14.5"
+          python-version: "3.14.11"
 
       - name: Build wheel
         run: python -m pip wheel --no-deps --wheel-dir "$RUNNER_TEMP/vexcalibur-dist" ./vexcalibur-source
@@ -773,7 +773,7 @@ jobs:
       - name: Set up compatibility Python
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
-          python-version: "3.14.5"
+          python-version: "3.14.11"
 
       - name: Resolve declared compatibility artifact
         id: artifact

@@ -15,8 +15,15 @@ ROOT = Path(__file__).resolve().parents[1]
 RELEASE_WORKFLOW_PATH = ROOT / ".github" / "workflows" / "release.yml"
 CI_WORKFLOW_PATH = ROOT / ".github" / "workflows" / "ci.yml"
 FUZZ_WORKFLOW_PATH = ROOT / ".github" / "workflows" / "fuzz.yml"
-HASH_PATTERN = re.compile(r"--hash=sha256:([0-9a-f]{64})$")
-PIN_PATTERN = re.compile(r"^([A-Za-z0-9][A-Za-z0-9._-]*)==([^\s\\]+)")
+HASH_PATTERN = re.compile(r"--hash=sha256:([0-9a-f]{64})")
+# An exact pin with optional extras and an optional environment marker. Marker
+# tokens may not start with "-", because pip reads such a token as an option.
+PIN_PATTERN = re.compile(
+    r"(?P<name>[A-Za-z0-9][A-Za-z0-9._-]*)"
+    r"(?:\[\s*[A-Za-z0-9][A-Za-z0-9._-]*(?:\s*,\s*[A-Za-z0-9][A-Za-z0-9._-]*)*\s*\])?"
+    r"==(?P<version>[A-Za-z0-9][A-Za-z0-9.!+_-]*)"
+    r"(?:\s*;(?:\s+(?!-)[^\s\\]+)+)?"
+)
 
 
 def load_workflow(path: Path) -> dict[str, object]:
@@ -30,25 +37,110 @@ def step_named(job: dict[str, object], name: str) -> dict[str, object]:
     raise AssertionError(f"job does not contain step {name!r}")
 
 
-def locked_packages(path: Path) -> dict[str, tuple[str, set[str]]]:
-    packages: dict[str, tuple[str, set[str]]] = {}
-    current_name: str | None = None
+def normalize_name(name: str) -> str:
+    return re.sub(r"[-_.]+", "-", name).lower()
 
-    for raw_line in path.read_text(encoding="utf-8").splitlines():
+
+def parse_locked_packages(text: str, source: str) -> dict[str, tuple[str, set[str]]]:
+    """Map each package in a hashed lock to its pinned version and hashes.
+
+    Each pin ends with a line continuation and is followed by its hash lines.
+    Every hash line but the last also ends with a continuation. A line that
+    breaks that layout raises, so pip cannot read a lock differently from this
+    parser.
+    """
+    packages: dict[str, tuple[str, set[str]]] = {}
+    hashes: set[str] = set()
+    in_requirement = False
+
+    for line_number, raw_line in enumerate(text.splitlines(), start=1):
         line = raw_line.strip()
-        pin_match = PIN_PATTERN.match(line)
-        if pin_match is not None:
-            current_name = pin_match.group(1).lower().replace("_", "-")
-            packages[current_name] = (pin_match.group(2), set())
+        continues = line.endswith("\\")
+        body = line.removesuffix("\\").rstrip()
+        location = f"{source}:{line_number}"
+
+        if in_requirement:
+            hash_match = HASH_PATTERN.fullmatch(body)
+            if hash_match is None:
+                raise AssertionError(f"expected a hash line at {location}: {line!r}")
+            hashes.add(hash_match.group(1))
+            in_requirement = continues
             continue
 
-        hash_match = HASH_PATTERN.search(line)
-        if hash_match is not None:
-            if current_name is None:
-                raise AssertionError(f"hash without a package in {path}")
-            packages[current_name][1].add(hash_match.group(1))
+        if not line or line.startswith("#"):
+            continue
+
+        pin_match = PIN_PATTERN.fullmatch(body)
+        if pin_match is None or not continues:
+            raise AssertionError(f"expected a hashed pin at {location}: {line!r}")
+        name = normalize_name(pin_match.group("name"))
+        if name in packages:
+            raise AssertionError(f"{name} is pinned again at {location}")
+        hashes = set()
+        packages[name] = (pin_match.group("version"), hashes)
+        in_requirement = True
+
+    if in_requirement:
+        raise AssertionError(f"{source} ends inside a requirement")
 
     return packages
+
+
+def locked_packages(path: Path) -> dict[str, tuple[str, set[str]]]:
+    return parse_locked_packages(path.read_text(encoding="utf-8"), str(path))
+
+
+class LockParserTests(unittest.TestCase):
+    HASH_A = f"    --hash=sha256:{'a' * 64}"
+    HASH_B = f"    --hash=sha256:{'b' * 64}"
+
+    def test_parses_extras_markers_and_every_continued_hash(self) -> None:
+        packages = parse_locked_packages(
+            "# header\n"
+            "cachecontrol[filecache, redis]==0.14.4 \\\n"
+            f"{self.HASH_A} \\\n"
+            f"{self.HASH_B}\n"
+            "    # via pip-audit\n"
+            "\n"
+            "Ruamel.YAML==0.18.6 ; python_full_version < '3.13' \\\n"
+            f"{self.HASH_A}\n",
+            "inline lock",
+        )
+
+        self.assertEqual(
+            packages,
+            {
+                "cachecontrol": ("0.14.4", {"a" * 64, "b" * 64}),
+                "ruamel-yaml": ("0.18.6", {"a" * 64}),
+            },
+        )
+
+    def test_rejects_entries_that_pip_reads_differently(self) -> None:
+        cases = {
+            "unclosed extras": f"foo[bar==1.0 \\\n{self.HASH_A}\n",
+            "direct URL": f"foo @ https://example.invalid/foo.whl \\\n{self.HASH_A}\n",
+            "version range": f"foo>=1.0 \\\n{self.HASH_A}\n",
+            "arbitrary equality": f"foo===1.0 \\\n{self.HASH_A}\n",
+            "option after pin": f"foo==1.0 --no-binary=:all: \\\n{self.HASH_A}\n",
+            "option after marker": (
+                f"foo==1.0 ; python_version >= '3' --no-binary=:all: \\\n{self.HASH_A}\n"
+            ),
+            "pin without continuation": f"foo==1.0\n{self.HASH_A}\n",
+            "unhashed pin": "foo==1.0\n",
+            "hash before any pin": f"{self.HASH_A}\n",
+            "comment inside entry": f"foo==1.0 \\\n    # via bar\n{self.HASH_A}\n",
+            "continuation into next pin": (
+                f"foo==1.0 \\\n{self.HASH_A} \\\nbar==2.0 \\\n{self.HASH_B}\n"
+            ),
+            "continuation at end": f"foo==1.0 \\\n{self.HASH_A} \\\n",
+            "repeated package": (
+                f"foo==1.0 \\\n{self.HASH_A}\nFoo==2.0 \\\n{self.HASH_B}\n"
+            ),
+            "index option": "--extra-index-url https://example.invalid/simple\n",
+        }
+        for name, lock_text in cases.items():
+            with self.subTest(case=name), self.assertRaises(AssertionError):
+                parse_locked_packages(lock_text, "inline lock")
 
 
 class DependencyLockTests(unittest.TestCase):
@@ -62,9 +154,9 @@ class DependencyLockTests(unittest.TestCase):
 
     def test_release_lock_is_complete_and_hashed(self) -> None:
         path = ROOT / "requirements-release.txt"
+        self.assert_lock_has_no_alternate_sources(path)
         packages = locked_packages(path)
 
-        self.assert_lock_has_no_alternate_sources(path)
         self.assertEqual(
             set(packages),
             {
@@ -167,10 +259,10 @@ class DependencyLockTests(unittest.TestCase):
                 pin_match = PIN_PATTERN.fullmatch(line)
                 if pin_match is None:
                     self.fail(f"{input_filename} has a non-pin requirement: {line}")
-                name = pin_match.group(1).lower().replace("_", "-")
+                name = normalize_name(pin_match.group("name"))
                 with self.subTest(input=input_filename, package=name):
                     self.assertIn(name, locked)
-                    self.assertEqual(locked[name][0], pin_match.group(2))
+                    self.assertEqual(locked[name][0], pin_match.group("version"))
 
     def test_locks_declare_renovate_compatible_uv_compile_commands(self) -> None:
         for output_filename, input_filename in (
@@ -208,6 +300,13 @@ class DependencyLockTests(unittest.TestCase):
         self.assertEqual(configuration["schedule"], ["* 8-11 * * 1"])
         self.assertEqual(configuration["prHourlyLimit"], 2)
         self.assertEqual(configuration["minimumReleaseAge"], "5 days")
+        refresh_script = (ROOT / "scripts/refresh-requirements.sh").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn(
+            f'--exclude-newer "{configuration["minimumReleaseAge"]}"',
+            refresh_script,
+        )
         self.assertEqual(
             configuration["minimumReleaseAgeBehaviour"], "timestamp-required"
         )
@@ -733,6 +832,18 @@ class ReleaseWorkflowBoundaryTests(unittest.TestCase):
             encoding="utf-8"
         )
         self.assertIn(f"--python-version {tool_versions['python']}", refresh_script)
+        for lock_filename in (
+            "requirements-release.txt",
+            "requirements-dev.txt",
+            "requirements-fuzz.txt",
+        ):
+            with self.subTest(lock=lock_filename):
+                compile_command = (
+                    (ROOT / lock_filename).read_text(encoding="utf-8").splitlines()[1]
+                )
+                self.assertIn(
+                    f"--python-version={tool_versions['python']} ", compile_command
+                )
 
     def test_artifact_digest_is_verified_at_each_boundary(self) -> None:
         generator = self.jobs["generate-release-notes"]

@@ -77,7 +77,16 @@ uv --version
 scripts/refresh-requirements.sh
 ```
 
-The first command must report `uv 0.11.28`. Review the complete diff before accepting it:
+The first command must report `uv 0.11.28`.
+
+The script skips any release published in the last five days, the same wait
+Renovate uses, so a manual refresh doesn't pull in a release Renovate would
+still hold back. If an urgent security fix is newer than that, change the
+`--exclude-newer` value in `scripts/refresh-requirements.sh` for one run and
+then restore it, because the tests require the five-day value. Say why in the
+pull request.
+
+Review the complete diff before accepting it:
 
 - Every direct dependency change in an `.in` file is intentional.
 - Every package in each `.txt` file has an exact version and at least one SHA-256 hash.
