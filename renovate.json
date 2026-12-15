@@ -7,6 +7,7 @@
   "timezone": "America/Chicago",
   "schedule": ["* 8-11 * * 1"],
   "labels": ["dependencies"],
+  "semanticCommits": "enabled",
   "prConcurrentLimit": 5,
   "prHourlyLimit": 2,
   "minimumReleaseAge": "5 days",
@@ -30,14 +31,24 @@
   },
   "packageRules": [
     {
-      "description": "Group reviewable GitHub Actions updates.",
+      "description": "Group workflow and internal action updates as CI changes, which don't release the action.",
       "matchManagers": ["github-actions"],
-      "groupName": "GitHub Actions"
+      "groupName": "GitHub Actions",
+      "semanticCommitType": "ci"
     },
     {
-      "description": "Group reviewable compiled Python updates.",
+      "description": "Release updates to the actions that action.yml runs for its users.",
+      "matchManagers": ["github-actions"],
+      "matchFileNames": ["action.yml"],
+      "groupName": "Action runtime",
+      "semanticCommitType": "fix"
+    },
+    {
+      "description": "Group compiled Python requirements as build changes. The action doesn't install them for its users, so they don't release it.",
       "matchManagers": ["pip-compile"],
-      "groupName": "Python requirements"
+      "groupName": "Python requirements",
+      "semanticCommitType": "build",
+      "semanticCommitScope": "deps-dev"
     },
     {
       "description": "Leave coupled runtime versions to manual toolchain updates.",

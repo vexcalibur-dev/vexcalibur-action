@@ -296,6 +296,7 @@ class DependencyLockTests(unittest.TestCase):
     def test_renovate_update_policy_is_explicit(self) -> None:
         configuration = json.loads((ROOT / "renovate.json").read_text(encoding="utf-8"))
 
+        self.assertEqual(configuration["semanticCommits"], "enabled")
         self.assertEqual(configuration["timezone"], "America/Chicago")
         self.assertEqual(configuration["schedule"], ["* 8-11 * * 1"])
         self.assertEqual(configuration["prHourlyLimit"], 2)
@@ -333,14 +334,34 @@ class DependencyLockTests(unittest.TestCase):
             configuration["packageRules"],
             [
                 {
-                    "description": "Group reviewable GitHub Actions updates.",
+                    "description": (
+                        "Group workflow and internal action updates as CI "
+                        "changes, which don't release the action."
+                    ),
                     "matchManagers": ["github-actions"],
                     "groupName": "GitHub Actions",
+                    "semanticCommitType": "ci",
                 },
                 {
-                    "description": "Group reviewable compiled Python updates.",
+                    "description": (
+                        "Release updates to the actions that action.yml runs "
+                        "for its users."
+                    ),
+                    "matchManagers": ["github-actions"],
+                    "matchFileNames": ["action.yml"],
+                    "groupName": "Action runtime",
+                    "semanticCommitType": "fix",
+                },
+                {
+                    "description": (
+                        "Group compiled Python requirements as build changes. "
+                        "The action doesn't install them for its users, so "
+                        "they don't release it."
+                    ),
                     "matchManagers": ["pip-compile"],
                     "groupName": "Python requirements",
+                    "semanticCommitType": "build",
+                    "semanticCommitScope": "deps-dev",
                 },
                 {
                     "description": (

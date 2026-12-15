@@ -223,7 +223,7 @@ existing tag.
 | `feat:` | Minor bump |
 | `fix:`, `perf:`, `refactor:`, `deps:`, or `revert:` | Patch bump |
 | `build(deps):`, `chore(deps):`, or a Git-generated `Revert "..."` | Patch bump |
-| Only `docs:`, `test:`, `ci:`, or unrecognized types | No release |
+| Only `docs:`, `test:`, `ci:`, `build(deps-dev):`, or unrecognized types | No release |
 | A commit containing `[skip release]` or `[release skip]` | That commit never contributes to a later bump |
 | No previous release tag | Manual dispatch must supply the first tag |
 

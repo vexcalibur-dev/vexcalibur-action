@@ -144,6 +144,14 @@ fails a required check, it stays unmerged. Inspect the
 generated-command header, run `scripts/refresh-requirements.sh`, and commit
 the resulting complete diff before merging.
 
+Renovate titles workflow and internal action updates `ci(deps):`. It titles
+Python requirement updates `build(deps-dev):`, because the action doesn't
+install those requirements for its users. Neither type
+[releases the action](docs/how-to/release-action.md#tag-calculation). An update
+to an action that `action.yml` runs does reach users, so Renovate opens it as a
+separate `fix(deps):` pull request, which publishes a patch release when it
+merges.
+
 Renovate waits five days before it creates a branch for a normal dependency
 update. It requires a registry release timestamp and keeps younger releases out
 of the branch and pull-request queues. Dependabot security fixes are not
