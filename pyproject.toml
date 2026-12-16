@@ -1,0 +1,4 @@
+[tool.ruff.lint]
+# Ruff 0.17 enables a much larger default rule set. Keep the rules this
+# repository has enforced so far; adopting more is a separate change.
+select = ["E4", "E7", "E9", "F"]
