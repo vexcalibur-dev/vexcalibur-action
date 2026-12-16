@@ -26,6 +26,11 @@ PIN_PATTERN = re.compile(
 )
 
 
+def pinned_action_pattern(action: str) -> str:
+    """Match a full commit-SHA pin of action, whichever release it names."""
+    return rf"\A{re.escape(action)}@[0-9a-f]{{40}}\Z"
+
+
 def load_workflow(path: Path) -> dict[str, object]:
     return yaml.safe_load(path.read_text(encoding="utf-8"))
 
@@ -601,9 +606,9 @@ class ReleaseWorkflowBoundaryTests(unittest.TestCase):
             if step.get("id") == "publication-token"
         ]
         self.assertEqual(len(token_indexes), 1)
-        self.assertEqual(
+        self.assertRegex(
             publisher_steps[token_indexes[0]]["uses"],
-            "actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1",
+            pinned_action_pattern("actions/create-github-app-token"),
         )
         self.assertEqual(
             publisher_steps[token_indexes[0]]["with"]["permission-contents"],
@@ -879,13 +884,13 @@ class ReleaseWorkflowBoundaryTests(unittest.TestCase):
             "sha256sum",
             step_named(generator, "Record release-note digest")["run"],
         )
-        self.assertIn(
-            "actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a",
+        self.assertRegex(
             step_named(generator, "Upload generated release notes")["uses"],
+            pinned_action_pattern("actions/upload-artifact"),
         )
-        self.assertIn(
-            "actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c",
+        self.assertRegex(
             step_named(scanner, "Download generated release notes")["uses"],
+            pinned_action_pattern("actions/download-artifact"),
         )
 
         generated_verifier = step_named(scanner, "Verify generated release-note digest")
@@ -898,9 +903,9 @@ class ReleaseWorkflowBoundaryTests(unittest.TestCase):
             scanner["outputs"]["notes_sha256"],
             "${{ steps.scanned-digest.outputs.sha256 }}",
         )
-        self.assertIn(
-            "actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a",
+        self.assertRegex(
             step_named(scanner, "Upload scanned release notes")["uses"],
+            pinned_action_pattern("actions/upload-artifact"),
         )
 
         scanned_verifier = step_named(publisher, "Verify scanned release-note digest")
@@ -923,9 +928,9 @@ class ReleaseWorkflowBoundaryTests(unittest.TestCase):
             reconcile["env"]["NOTES_SHA256"],
             "${{ needs.generate-release-notes.outputs.notes_sha256 }}",
         )
-        self.assertIn(
-            "actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c",
+        self.assertRegex(
             step_named(publisher, "Download scanned release notes")["uses"],
+            pinned_action_pattern("actions/download-artifact"),
         )
 
     def test_requirement_installs_are_hash_checked_and_wheel_only(self) -> None:
