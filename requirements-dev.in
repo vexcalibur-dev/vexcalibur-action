@@ -1,6 +1,6 @@
 -r requirements-release.in
 
 # Direct dependencies used by repository validation.
-Hypothesis==6.156.6
-PyYAML==6.0.3
-Ruff==0.15.22
+Hypothesis==6.170.43
+PyYAML==6.0.4
+Ruff==0.17.7
