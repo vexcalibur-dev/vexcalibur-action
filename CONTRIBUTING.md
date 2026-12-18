@@ -230,7 +230,7 @@ The test suites divide responsibility this way:
   App-only tag creation policy.
 - `tests/fuzz/wrapper_properties.py` checks decoded environment inputs against the real wrapper and a literal argument-vector model.
 
-Hosted continuous integration (CI) also builds a wheel from `vexcalibur-dev/vexcalibur@main`. It exercises the action on Python 3.10 and 3.14 with `--help` and the local fake OSV server.
+Hosted continuous integration (CI) also builds a wheel from `vexcalibur-dev/vexcalibur@main`. It exercises the action on Python 3.11 and 3.14 with `--help` and the local fake OSV server.
 
 Development artifact jobs compare CycloneDX, OpenVEX, and CSAF output with
 package-owned golden fixtures. Separate jobs resolve the pinned PyPI artifact,
