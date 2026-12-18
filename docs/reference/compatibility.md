@@ -246,8 +246,8 @@ The required `CI result` job aggregates these checks:
 1. Bash syntax, ShellCheck, actionlint, YAML and JSON parsing, secret scanning,
    unit tests, and the public Action contract guard.
 2. A wheel built from the Vexcalibur repository's `main` branch.
-3. The candidate wrapper's help and local OSV-compatible query paths on each
-   Python version in `action-compatibility.json`.
+3. The candidate wrapper's help and local OSV-compatible query paths with that
+   wheel on Python 3.11 and 3.14.
 4. CycloneDX, OpenVEX, CSAF, and SPDX 3 generation against controlled local fixtures.
    Compatible packages must produce a valid execution report in each lane; the
    CycloneDX lane also binds every convenience output to that report and the

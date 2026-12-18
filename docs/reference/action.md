@@ -20,7 +20,7 @@ The action defines these inputs:
 | `package-spec` | Yes | None | The single package requirement passed to `pip install`. Release workflows use the exact spec published with the selected Action release. |
 | `allow-development-package-spec` | No | `false` | The exact string `true` permits Git URLs, local wheels, paths, and other non-release package specs. Any other value leaves release-only validation in place. |
 | `constraints-file` | No | Empty | Absolute path to a readable [pip constraints file](https://pip.pypa.io/en/stable/user_guide/#constraints-files). |
-| `python-version` | No | `3.14` | Version request passed to `actions/setup-python`. This repository verifies Python 3.10 and 3.14. |
+| `python-version` | No | `3.14` | Version request passed to `actions/setup-python`. CI for each release commit tests the Python versions listed in that commit's `action-compatibility.json`. |
 | `args` | No | `--help` | Newline-separated arguments for the installed `vexcalibur` executable. |
 
 ### `package-spec`
