@@ -7,9 +7,11 @@ description: >-
 inputs:
   package-spec:
     description: >-
-      Vexcalibur package requirement passed to pip install. An exact release is
-      required by default.
-    required: true
+      Vexcalibur package requirement to install. By default, the action installs
+      the release it was tested with, and that release's dependencies, from a
+      hash-checked lock. Any other value must name an exact release unless
+      allow-development-package-spec is true.
+    required: false
   allow-development-package-spec:
     description: >-
       Set to true to permit a Git URL, local path, or another non-release
@@ -18,8 +20,8 @@ inputs:
     default: "false"
   constraints-file:
     description: >-
-      Absolute path to a readable pip constraints file. Pip applies it while
-      installing Vexcalibur in the private virtual environment.
+      Absolute path to a readable pip constraints file. When set, pip uses this
+      file instead of the action's hash-checked dependency lock.
     required: false
     default: ""
   python-version:

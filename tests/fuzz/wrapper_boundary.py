@@ -18,6 +18,10 @@ MAX_INPUT_BYTES = 64 * 1024
 SUBPROCESS_TIMEOUT_SECONDS = 2.0
 SEED_MAGIC = b"VAF1\n"
 ARGS_MARKER = b"\n<<<ARGS>>>\n"
+RUNTIME_LOCK = REPO_ROOT / "requirements-runtime.txt"
+LOCKED_SPEC = json.loads(
+    (REPO_ROOT / "action-compatibility.json").read_text(encoding="utf-8")
+)["vexcalibur_package"]
 RELEASE_SPEC = re.compile(r"vexcalibur==[0-9][0-9A-Za-z.!+_-]*", re.ASCII)
 PYTHON_TOOL_ENV = (
     "PYTHONHOME",
@@ -124,8 +128,9 @@ def expected_cli_args(case: WrapperCase) -> list[str]:
 
 
 def _passes_initial_validation(case: WrapperCase) -> bool:
-    package_is_allowed = bool(case.package_spec) and (
-        case.allow_development_package_spec
+    package_is_allowed = (
+        not case.package_spec
+        or case.allow_development_package_spec
         or RELEASE_SPEC.fullmatch(case.package_spec) is not None
     )
     constraints_are_allowed = case.constraints_kind in (0, 1)
@@ -147,10 +152,9 @@ def expected_success(case: WrapperCase) -> bool:
 
 
 def expected_validation_error(case: WrapperCase) -> str | None:
-    if not case.package_spec:
-        return "package-spec is required"
     if (
-        not case.allow_development_package_spec
+        case.package_spec
+        and not case.allow_development_package_spec
         and RELEASE_SPEC.fullmatch(case.package_spec) is None
     ):
         return "package-spec must be an exact Vexcalibur release"
@@ -397,8 +401,24 @@ def _exercise_case(case: WrapperCase, root: Path) -> None:
 
     expected_pip_argv = ["-I", "-m", "pip", "--isolated", "--no-cache-dir", "install"]
     if case.constraints_kind == 1:
-        expected_pip_argv.extend(["--constraint", str(constraints_file)])
-    expected_pip_argv.append(case.package_spec)
+        expected_pip_argv.extend(
+            [
+                "--constraint",
+                str(constraints_file),
+                case.package_spec or LOCKED_SPEC,
+            ]
+        )
+    elif case.package_spec in ("", LOCKED_SPEC):
+        expected_pip_argv.extend(
+            [
+                "--only-binary=:all:",
+                "--require-hashes",
+                "--requirement",
+                str(RUNTIME_LOCK),
+            ]
+        )
+    else:
+        expected_pip_argv.append(case.package_spec)
     _require(
         pip_event["argv"] == expected_pip_argv,
         f"unexpected pip argv: {pip_event['argv']!r}",

@@ -10,7 +10,7 @@ Your repository needs:
 
 - A CycloneDX JSON or XML SBOM.
 - A local findings document in [Vexcalibur's findings format](https://github.com/vexcalibur-dev/vexcalibur/blob/main/docs/reference/local-findings.md).
-- A tested action and package pair resolved through the
+- An action release commit, resolved through the
   [compatibility reference](../reference/compatibility.md).
 
 The workflow below expects these paths:
@@ -31,9 +31,8 @@ less exposure.
 
 ## Add the workflow
 
-Replace `REPLACE_WITH_ACTION_SHA` and
-`REPLACE_WITH_VEXCALIBUR_PACKAGE_SPEC` with the values resolved from the same
-release. Then create `.github/workflows/generate-vex.yml` with this content:
+Replace `REPLACE_WITH_ACTION_SHA` with the release commit you resolved. Then
+create `.github/workflows/generate-vex.yml` with this content:
 
 ```yaml
 name: Generate VEX
@@ -60,7 +59,6 @@ jobs:
         id: vexcalibur
         uses: vexcalibur-dev/vexcalibur-action@REPLACE_WITH_ACTION_SHA
         with:
-          package-spec: REPLACE_WITH_VEXCALIBUR_PACKAGE_SPEC
           args: |
             generate
             ${{ github.workspace }}/security/sbom.cdx.json
@@ -187,7 +185,7 @@ Don't copy a fixture timestamp into a current production assertion. Use a timest
 | --- | --- |
 | Vexcalibur reports that an input file doesn't exist | Confirm the repository was checked out and the argument starts with `${{ github.workspace }}`. |
 | Vexcalibur can't write the output | Create the parent directory first and use an absolute `${{ runner.temp }}` path. |
-| The action rejects `package-spec` | Use the exact package from the release's compatibility declaration, or opt into a trusted development spec explicitly. |
+| The action rejects `package-spec` | Omit it to use the tested release, name an exact release, or opt into a trusted development spec explicitly. |
 | `--offline` requires a findings file | Pass both `--offline` and `--findings-file`, each value on its own line. |
 | A local finding doesn't match an SBOM component | Compare its `component_ref` or package URL with the SBOM. Package URLs used for fallback matching must be unique. |
 | Public OSV requires explicit opt-in | Decide whether the inventory can leave the runner. Add `--allow-public-osv` only after approval, or choose a private or local source. |

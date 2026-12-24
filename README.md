@@ -22,9 +22,9 @@ with local fixtures.
 
 ## Try the action
 
-First [resolve the latest tested action commit and package
-spec](docs/reference/compatibility.md#find-the-latest-tested-pair). Substitute
-those values in this workflow to print the Vexcalibur help. It doesn't check out
+First [resolve the latest action release
+commit](docs/reference/compatibility.md#find-the-latest-action-release). Substitute
+it in this workflow to print the Vexcalibur help. It doesn't check out
 your repository or query a vulnerability service.
 
 ```yaml
@@ -42,7 +42,6 @@ jobs:
       - name: Run Vexcalibur
         uses: vexcalibur-dev/vexcalibur-action@REPLACE_WITH_ACTION_SHA
         with:
-          package-spec: REPLACE_WITH_VEXCALIBUR_PACKAGE_SPEC
           args: --help
 ```
 
@@ -52,21 +51,20 @@ To produce an artifact from an existing SBOM, follow the [CycloneDX](docs/how-to
 
 ## Choose what to trust
 
-The action and the Python package are separate trust boundaries. Pin both in reviewed workflows:
+Pin the action to a full release commit SHA in reviewed workflows:
 
 ```yaml
 - uses: vexcalibur-dev/vexcalibur-action@REPLACE_WITH_ACTION_SHA
   with:
-    package-spec: REPLACE_WITH_VEXCALIBUR_PACKAGE_SPEC
     args: --help
 ```
 
-Each strict semantic release tag is readable and permanent. A full release
-commit SHA makes the selected Git object explicit. The
-[compatibility reference](docs/reference/compatibility.md) explains how to
-resolve both pins from release metadata.
+That pin also fixes the Python packages. The action carries `requirements-runtime.txt`, a hash-checked lock of one Vexcalibur release and the dependencies Vexcalibur tested and published with it. The action installs from that lock, so a new upload to PyPI can't change what you run. The lock doesn't cover Python itself: `python-version` defaults to `3.14`, which can move to a newer patch release. Older action releases have no `requirements-runtime.txt` and require `package-spec`.
 
-An exact `package-spec` doesn't pin transitive Python dependencies. For repeatable installs, commit a pip constraints file and pass its absolute path:
+The [compatibility reference](docs/reference/compatibility.md) explains how to
+find a release commit and the Vexcalibur version it runs.
+
+You can run another Vexcalibur release by setting `package-spec`, but the lock doesn't cover it. Pip then chooses the dependency versions on each run, and the action prints a warning. To pin them yourself, commit a pip constraints file and pass its absolute path:
 
 ```yaml
 - uses: vexcalibur-dev/vexcalibur-action@REPLACE_WITH_ACTION_SHA
@@ -86,7 +84,7 @@ The Vexcalibur CLI refuses to send package URLs, versions, or SBOM inventory to 
 
 ## How it runs
 
-The action selects Python and creates a private virtual environment under `RUNNER_TEMP`. It installs `package-spec` there, then invokes the installed `vexcalibur` executable. Each nonblank line in `args` becomes one CLI argument.
+The action selects Python and creates a private virtual environment under `RUNNER_TEMP`. It installs Vexcalibur there, then invokes the installed `vexcalibur` executable. Each nonblank line in `args` becomes one CLI argument.
 
 The CLI runs from the action's private temporary directory, not from your repository. Use absolute paths such as `${{ github.workspace }}/sbom.json` for inputs and `${{ runner.temp }}/vex.json` for outputs.
 

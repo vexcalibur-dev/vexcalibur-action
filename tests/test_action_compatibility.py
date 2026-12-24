@@ -240,9 +240,6 @@ class ActionCompatibilityTests(unittest.TestCase):
         self.assertNotIn("github.run_attempt", workflow_text)
         self.assertNotIn("artifact-attempt", workflow_text)
         for job_name in (
-            "released-package-help",
-            "released-package-query-osv",
-            "released-package-openvex",
             "released-package-csaf",
             "released-package-spdx3",
         ):
@@ -263,6 +260,25 @@ class ActionCompatibilityTests(unittest.TestCase):
                     "${{ env.VEXCALIBUR_RELEASE_PACKAGE_ARTIFACT }}-python-"
                     "${{ matrix.python-version }}",
                 )
+
+        locked_spec = "${{ needs.resolve-released-package.outputs.package-spec }}"
+        for job_name, package_spec in (
+            ("released-package-help", None),
+            ("released-package-query-osv", locked_spec),
+            ("released-package-openvex", locked_spec),
+        ):
+            with self.subTest(job=job_name):
+                action_inputs = workflow["jobs"][job_name]["steps"][-1]["with"]
+                self.assertEqual(action_inputs.get("package-spec"), package_spec)
+                self.assertNotIn("allow-development-package-spec", action_inputs)
+
+        self.assertIn(
+            "scripts/runtime-lock.py check",
+            [
+                step.get("run")
+                for step in workflow["jobs"]["resolve-released-package"]["steps"]
+            ],
+        )
 
         ci_job = workflow["jobs"]["ci"]
         self.assertIn("released-package-spdx3", ci_job["needs"])

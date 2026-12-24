@@ -20,7 +20,7 @@ You need:
   format](https://vexcalibur-dev.github.io/vexcalibur/reference/local-findings.html).
 - A tracking ID, title, publisher name, publisher category, and absolute
   namespace URL approved by the organization responsible for the document.
-- The tested action and package pair resolved through the
+- An action release commit, resolved through the
   [compatibility reference](../reference/compatibility.md).
 
 The workflow below expects these repository paths:
@@ -43,9 +43,8 @@ upload if your policy requires less exposure.
 
 ## Add the workflow
 
-Replace `REPLACE_WITH_ACTION_SHA` and
-`REPLACE_WITH_VEXCALIBUR_PACKAGE_SPEC` with the values resolved from the same
-release. Then create `.github/workflows/generate-csaf.yml` with this content:
+Replace `REPLACE_WITH_ACTION_SHA` with the release commit you resolved. Then
+create `.github/workflows/generate-csaf.yml` with this content:
 
 ```yaml
 name: Generate CSAF VEX
@@ -71,7 +70,6 @@ jobs:
       - name: Generate CSAF VEX
         uses: vexcalibur-dev/vexcalibur-action@REPLACE_WITH_ACTION_SHA
         with:
-          package-spec: REPLACE_WITH_VEXCALIBUR_PACKAGE_SPEC
           args: |
             generate
             ${{ github.workspace }}/security/sbom.cdx.json

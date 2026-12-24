@@ -39,9 +39,22 @@ class DocumentationCompatibilityTests(unittest.TestCase):
                     "vexcalibur-dev/vexcalibur-action@REPLACE_WITH_ACTION_SHA",
                     text,
                 )
-                self.assertEqual(
+                self.assertLessEqual(
                     set(PACKAGE_SPEC_PATTERN.findall(text)),
                     {"REPLACE_WITH_VEXCALIBUR_PACKAGE_SPEC"},
+                )
+
+    def test_placeholders_named_in_prose_appear_in_an_example(self) -> None:
+        placeholder = re.compile(r"REPLACE_WITH_[A-Z_]+")
+        for path in CURRENT_EXAMPLE_PATHS:
+            with self.subTest(path=path.relative_to(ROOT)):
+                text = path.read_text(encoding="utf-8")
+                examples = "".join(
+                    match.group("body") for match in FENCED_BLOCK_PATTERN.finditer(text)
+                )
+                prose = FENCED_BLOCK_PATTERN.sub("", text)
+                self.assertLessEqual(
+                    set(placeholder.findall(prose)), set(placeholder.findall(examples))
                 )
 
     def test_docs_do_not_commit_a_concrete_action_release_identity(self) -> None:
