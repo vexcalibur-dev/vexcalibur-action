@@ -81,10 +81,10 @@ The first command must report `uv 0.11.28`.
 
 The script skips any release published in the last five days, the same wait
 Renovate uses, so a manual refresh doesn't pull in a release Renovate would
-still hold back. If an urgent security fix is newer than that, change the
-`--exclude-newer` value in `scripts/refresh-requirements.sh` for one run and
-then restore it, because the tests require the five-day value. Say why in the
-pull request.
+still hold back. The wait is `exclude-newer` in `pyproject.toml`, which also
+applies when Renovate rebuilds a lock. If an urgent security fix is newer than
+five days, change the value for one run, then restore it, because the tests
+require the five-day value. Say why in the pull request.
 
 Review the complete diff before accepting it:
 
@@ -130,9 +130,64 @@ python -m venv /tmp/vexcalibur-action-fuzz-lock
 
 Each install must finish without a hash, source-distribution, or resolver error. Remove the three `/tmp/vexcalibur-action-*-lock` environments after review.
 
+## Update Vexcalibur
+
+A new Vexcalibur release becomes a new action release without a maintainer. The
+[`follow-vexcalibur.yml`](.github/workflows/follow-vexcalibur.yml) workflow
+checks for one every 15 minutes, with no waiting period. When PyPI has the
+release, the workflow opens a pull request that merges once the required checks
+pass, and the merge publishes the action. The automation App needs write access
+to pull requests for this.
+
+GitHub can delay scheduled runs, and it disables them after 60 days without
+repository activity. If a release doesn't show up, run the workflow by hand from
+the **Actions** tab.
+
+The pull request title follows the size of the Vexcalibur release: `fix:` for a
+patch, `feat:` for a minor release, and `feat!:` for a major one. If a check
+fails, the pull request stays open. Re-run the failed jobs if the cause was
+temporary. Otherwise make the fix on your own branch, because the next run
+overwrites anything you push to `automation/vexcalibur-release`.
+
+A Vexcalibur release that drops a Python version listed in
+`action-compatibility.json` always needs that manual step. Remove the version
+from the file and title the pull request `feat!:`, because dropping it is a
+breaking change.
+
+To hold the action on its current release, or before you go back to an older
+one, stop the workflow. Otherwise it proposes the latest release again within
+minutes:
+
+```bash
+gh workflow disable follow-vexcalibur.yml
+```
+
+Run `gh workflow enable follow-vexcalibur.yml` when the action should follow
+releases again.
+
+To update by hand, authenticate a GitHub CLI version that has
+`gh release verify-asset`, then run:
+
+```bash
+scripts/runtime-lock.py update
+```
+
+Add `--version MAJOR.MINOR.PATCH` for a release other than the latest. The
+script changes `requirements-runtime.txt` and `action-compatibility.json`
+together and prints `title=` with the pull request title to use. If nothing
+changed, it says whether the action is already current or the release isn't on
+PyPI yet.
+
+Vexcalibur's `uv.lock` is the only place where the runtime dependency versions
+are chosen. Don't edit `requirements-runtime.txt` by hand, and close any
+Dependabot or Renovate pull request that changes it. CI rejects a copy that
+differs from the published lock. To ship a dependency fix, release Vexcalibur
+with it.
+
 ## Review Renovate updates
 
-Renovate updates the compiled Python requirements. Its `pip-compile` manager
+Renovate updates the development, fuzz, and release requirements. It doesn't
+touch `requirements-runtime.txt`, which [follows Vexcalibur](#update-vexcalibur). Its `pip-compile` manager
 reads the generated command at the top of each lock, changes the matching
 `.in` source, and rebuilds the lock with uv 0.11.28. That command and
 `requirements-build-constraints.txt` are part of the lock contract. Change
@@ -162,7 +217,9 @@ runtime is repeated in `.tool-versions`, `mise.toml`, `mise.lock`, workflows,
 and the lock refresh script, so update those files together through
 [Update development tools](#update-development-tools).
 
-Dependabot owns vulnerability-fix pull requests. Before relying on this
+Dependabot owns vulnerability-fix pull requests, except for
+`requirements-runtime.txt`, where the fix has to come from a
+[Vexcalibur release](#update-vexcalibur). Before relying on this
 configuration, confirm that the dependency graph, Dependabot alerts, and
 Dependabot security updates are enabled in the repository settings. Renovate
 vulnerability alerts are disabled here to avoid duplicate security updates.
@@ -206,6 +263,7 @@ the planner back into a lower layer.
 The test suites divide responsibility this way:
 
 - `tests/test_run_vexcalibur.py` covers action inputs, path handling, environment isolation, package installation, and argument forwarding.
+- `tests/test_runtime_lock.py` covers copying the lock from a Vexcalibur release.
 - `tests/test_run_vexcalibur_execution_report.py` covers wrapper report
   orchestration, help handling, and fail-closed behavior.
 - `tests/test_check_execution_report_support.py` covers public schema-marker
@@ -235,8 +293,9 @@ Hosted continuous integration (CI) also builds a wheel from `vexcalibur-dev/vexc
 Development artifact jobs compare CycloneDX, OpenVEX, and CSAF output with
 package-owned golden fixtures. Separate jobs resolve the pinned PyPI artifact,
 reject it if PyPI marks the selected file as yanked, verify its published
-SHA-256, and pass the downloaded wheel to the released-package E2E jobs. None
-of these checks sends inventory to public OSV.
+SHA-256, and pass the downloaded wheel to the CSAF and SPDX 3 released-package
+jobs. The other released-package jobs install from the runtime lock. None of
+these checks sends inventory to public OSV.
 
 A separate E2E job resolves the released pre-report wheel pinned by
 `tests/fixtures/compatibility/pre-execution-report.json`. It rejects a yanked
@@ -265,8 +324,10 @@ When you change behavior:
   require a minor release. Removals, default changes, inputs newly requiring a
   caller value, output-value changes, and `runs.using` changes require a major
   release.
-- Update `action-compatibility.json` only when the full declared combination is
-  exercised by CI. A compatibility change requires a new action release.
+- Change the Vexcalibur version with `scripts/runtime-lock.py update`, which
+  keeps `action-compatibility.json` and `requirements-runtime.txt` in step. Edit
+  `python_versions` by hand, and only when CI exercises the full declared
+  combination. Either change requires a new action release.
 - Update `docs/reference/action.md` when an input, default, path rule, output, or error changes.
 - Update `docs/reference/compatibility.md` and `docs/how-to/release-action.md` when package support or release policy changes.
 - Explain any new network access, GitHub permission, credential, or package-installation risk in the pull request.

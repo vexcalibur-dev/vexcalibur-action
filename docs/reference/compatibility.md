@@ -1,8 +1,9 @@
 # Action and package compatibility
 
-Vexcalibur Action installs a caller-selected Vexcalibur Python package at run
-time. The wrapper and package are separate trust boundaries, so reviewed
-workflows pin both.
+Vexcalibur Action installs the Vexcalibur Python package at run time. By
+default, it installs the release it was tested with from a lock in the action,
+so pinning the action also pins the package. A caller can select another release
+with `package-spec`.
 
 ## Source of truth
 
@@ -33,7 +34,7 @@ This repository keeps no prospective release version. It also keeps no moving
 version tag. If the project ever needs a mutable compatibility alias, that
 alias will be a branch.
 
-## Find the latest tested pair
+## Find the latest action release
 
 Run these commands in Bash from any working directory. They need Git, curl,
 Python 3, and awk. They read public repository data, so they don't need a GitHub
@@ -149,17 +150,18 @@ printf 'Action tag: %s\nAction SHA: %s\nPackage: %s\n' \
   "${ACTION_TAG}" "${ACTION_SHA}" "${PACKAGE_SPEC}"
 ```
 
-The output supplies the two values needed by a workflow:
+A workflow needs only the action SHA. The package is the release it runs by
+default:
 
 ```yaml
 - uses: vexcalibur-dev/vexcalibur-action@REPLACE_WITH_ACTION_SHA
   with:
-    package-spec: REPLACE_WITH_VEXCALIBUR_PACKAGE_SPEC
     args: --help
 ```
 
-Replace both placeholders. The full action commit is the clearest consumer pin.
-The readable release tag is also permanent, but the SHA makes the selected Git
+Replace the placeholder. If the step fails with `package-spec is required`, that
+release predates the dependency lock, so set `package-spec` to the printed
+package. The full action commit is the clearest consumer pin. The readable release tag is also permanent, but the SHA makes the selected Git
 object visible during review.
 
 The fallback handles legacy tags from before `action-compatibility.json`
@@ -186,12 +188,13 @@ recovered without changing the tag.
 | Boundary | Readable pin | Stronger repeatability |
 | --- | --- | --- |
 | Action wrapper | Protected annotated release tag | Dereferenced release commit SHA |
-| Vexcalibur package | Exact spec from the tag's declaration | The same exact spec with index and artifact hashes checked by local policy |
-| Transitive Python packages | Resolver-selected versions | Complete pip constraints passed through `constraints-file` |
+| Vexcalibur package | The action's hash-checked lock, by default | The same lock, reached through the release commit SHA |
+| Transitive Python packages | The same lock | The same lock, reached through the release commit SHA |
 
-An exact Vexcalibur package spec does not freeze its dependencies. Without
-`constraints-file`, pip can select newer compatible transitive releases on a
-later run. See the [`constraints-file` reference](action.md#constraints-file).
+If you set `package-spec` to another release, the lock doesn't apply; see the
+[dependency lock reference](action.md#dependency-lock). Commits without `requirements-runtime.txt` have no
+lock, so pip selects transitive releases on each run unless the caller sets
+`constraints-file`.
 
 ## Execution-report outputs
 
@@ -217,7 +220,8 @@ unambiguous value such as `./--help` or an absolute path when an option value
 must name a file called `--help`. Marker inspection still happens first, so a
 broken or unsupported marker stops a help invocation before the CLI runs.
 
-Use the tested pair from the release when a workflow depends on report outputs.
+Omit `package-spec` when a workflow depends on report outputs, so the action
+runs the release it was tested with.
 The [Action output reference](action.md#outputs) defines their fields and
 failure behavior.
 
@@ -255,8 +259,11 @@ The required `CI result` job aggregates these checks:
 5. The exact PyPI release named by `action-compatibility.json`. On every
    declared Python version, CI resolves the wheel under isolated pip settings,
    rejects it when PyPI marks it as yanked, and verifies its PyPI SHA-256.
-   Released-package E2E jobs install that uploaded wheel instead of resolving
-   the package a second time.
+   The help, query, and OpenVEX jobs then pass the exact spec, so they install
+   from the action's dependency lock. The CSAF and SPDX 3 jobs install the
+   uploaded wheel with the dependency versions pip selects. CI also verifies the
+   attestation of the lock that Vexcalibur published, and fails if the action's
+   copy differs.
 6. Generation with the released pre-report package named by the compatibility
    fixture. The fixture pins the wheel filename and SHA-256. CI rejects a
    yanked or mismatched artifact, verifies the downloaded bytes, then requires
@@ -280,8 +287,10 @@ manifest claims. See [Action reference](action.md) for the runner contract.
 ## Maintenance contract
 
 A compatibility change requires a release even when wrapper behavior stays the
-same. Maintainers update `action-compatibility.json` only with a package and
-Python versions that the same commit's CI will exercise.
+same. `action-compatibility.json` names only a package and Python versions that
+the same commit's CI exercises. The
+[follow workflow](../../CONTRIBUTING.md#update-vexcalibur) changes the package
+and its lock together.
 
 CI compares the declaration with the highest release tag. The release planner
 repeats that comparison against the tag graph it uses to calculate the next

@@ -234,6 +234,22 @@ class DependencyLockTests(unittest.TestCase):
                 self.assertRegex(version, r"^[A-Za-z0-9][A-Za-z0-9.!+_-]*$")
                 self.assertTrue(hashes, f"{name} has no allowed distribution hash")
 
+    def test_runtime_lock_pins_the_declared_release_and_its_dependencies(self) -> None:
+        path = ROOT / "requirements-runtime.txt"
+        self.assert_lock_has_no_alternate_sources(path)
+        text = path.read_text(encoding="utf-8")
+        for option in ("--require-hashes\n", "--only-binary :all:\n"):
+            self.assertEqual(text.count(option), 1)
+            text = text.replace(option, "")
+        packages = parse_locked_packages(text, path.name)
+        manifest = json.loads(
+            (ROOT / "action-compatibility.json").read_text(encoding="utf-8")
+        )
+
+        self.assertEqual(
+            f"vexcalibur=={packages['vexcalibur'][0]}", manifest["vexcalibur_package"]
+        )
+
     def test_input_requirements_use_exact_direct_pins(self) -> None:
         for filename in (
             "requirements-release.in",
@@ -306,12 +322,10 @@ class DependencyLockTests(unittest.TestCase):
         self.assertEqual(configuration["schedule"], ["* 8-11 * * 1"])
         self.assertEqual(configuration["prHourlyLimit"], 2)
         self.assertEqual(configuration["minimumReleaseAge"], "5 days")
-        refresh_script = (ROOT / "scripts/refresh-requirements.sh").read_text(
-            encoding="utf-8"
-        )
-        self.assertIn(
-            f'--exclude-newer "{configuration["minimumReleaseAge"]}"',
-            refresh_script,
+        project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+        self.assertEqual(
+            project["tool"]["uv"]["pip"]["exclude-newer"],
+            configuration["minimumReleaseAge"],
         )
         self.assertEqual(
             configuration["minimumReleaseAgeBehaviour"], "timestamp-required"

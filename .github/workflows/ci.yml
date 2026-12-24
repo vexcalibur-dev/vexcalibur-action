@@ -482,6 +482,11 @@ jobs:
           scripts/release.py manifest --ref "${GITHUB_SHA}"
           >> "${GITHUB_OUTPUT}"
 
+      - name: Compare the runtime lock with the Vexcalibur release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/runtime-lock.py check
+
   verify-released-package-artifact:
     name: Verify released package artifact (Python ${{ matrix.python-version }})
     runs-on: ubuntu-latest
@@ -574,7 +579,7 @@ jobs:
   released-package-help:
     name: Released package E2E help (Python ${{ matrix.python-version }})
     runs-on: ubuntu-latest
-    needs: [quality, resolve-released-package, verify-released-package-artifact]
+    needs: [quality, resolve-released-package]
     strategy:
       fail-fast: false
       matrix:
@@ -585,24 +590,16 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Resolve verified Vexcalibur wheel
-        id: released-wheel
-        uses: ./.github/actions/resolve-vexcalibur-wheel
-        with:
-          artifact-name: ${{ env.VEXCALIBUR_RELEASE_PACKAGE_ARTIFACT }}-python-${{ matrix.python-version }}
-
-      - name: Run latest released package help
+      - name: Run the default package help
         uses: ./
         with:
-          package-spec: ${{ steps.released-wheel.outputs.wheel-path }}
-          allow-development-package-spec: "true"
           python-version: ${{ matrix.python-version }}
           args: --help
 
   released-package-query-osv:
     name: Released package E2E query-osv (Python ${{ matrix.python-version }})
     runs-on: ubuntu-latest
-    needs: [quality, resolve-released-package, verify-released-package-artifact]
+    needs: [quality, resolve-released-package]
     strategy:
       fail-fast: false
       matrix:
@@ -613,23 +610,16 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Resolve verified Vexcalibur wheel
-        id: released-wheel
-        uses: ./.github/actions/resolve-vexcalibur-wheel
-        with:
-          artifact-name: ${{ env.VEXCALIBUR_RELEASE_PACKAGE_ARTIFACT }}-python-${{ matrix.python-version }}
-
       - name: Run latest released package query-osv
         uses: ./.github/actions/query-osv-e2e
         with:
-          package-spec: ${{ steps.released-wheel.outputs.wheel-path }}
-          allow-development-package-spec: "true"
+          package-spec: ${{ needs.resolve-released-package.outputs.package-spec }}
           python-version: ${{ matrix.python-version }}
 
   released-package-openvex:
     name: Released package E2E OpenVEX (Python ${{ matrix.python-version }})
     runs-on: ubuntu-latest
-    needs: [quality, resolve-released-package, verify-released-package-artifact]
+    needs: [quality, resolve-released-package]
     strategy:
       fail-fast: false
       matrix:
@@ -640,17 +630,10 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Resolve verified Vexcalibur wheel
-        id: released-wheel
-        uses: ./.github/actions/resolve-vexcalibur-wheel
-        with:
-          artifact-name: ${{ env.VEXCALIBUR_RELEASE_PACKAGE_ARTIFACT }}-python-${{ matrix.python-version }}
-
       - name: Generate and validate OpenVEX
         uses: ./.github/actions/openvex-e2e
         with:
-          package-spec: ${{ steps.released-wheel.outputs.wheel-path }}
-          allow-development-package-spec: "true"
+          package-spec: ${{ needs.resolve-released-package.outputs.package-spec }}
           python-version: ${{ matrix.python-version }}
           artifact-name: ${{ env.VEXCALIBUR_OPENVEX_RELEASE_ARTIFACT }}-python-${{ matrix.python-version }}
 

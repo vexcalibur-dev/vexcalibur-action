@@ -12,7 +12,7 @@ You need:
 - A CycloneDX JSON or XML SBOM.
 - A local findings document in [Vexcalibur's findings format](https://github.com/vexcalibur-dev/vexcalibur/blob/main/docs/reference/local-findings.md).
 - A reviewed document author name.
-- The tested action and package pair resolved through the
+- An action release commit, resolved through the
   [compatibility reference](../reference/compatibility.md).
 
 The workflow below expects these repository paths:
@@ -33,9 +33,8 @@ upload if your policy requires less exposure.
 
 ## Add the workflow
 
-Replace `REPLACE_WITH_ACTION_SHA` and
-`REPLACE_WITH_VEXCALIBUR_PACKAGE_SPEC` with the values resolved from the same
-release. Then create `.github/workflows/generate-openvex.yml` with this content:
+Replace `REPLACE_WITH_ACTION_SHA` with the release commit you resolved. Then
+create `.github/workflows/generate-openvex.yml` with this content:
 
 ```yaml
 name: Generate OpenVEX
@@ -61,7 +60,6 @@ jobs:
       - name: Generate OpenVEX
         uses: vexcalibur-dev/vexcalibur-action@REPLACE_WITH_ACTION_SHA
         with:
-          package-spec: REPLACE_WITH_VEXCALIBUR_PACKAGE_SPEC
           args: |
             generate
             ${{ github.workspace }}/security/sbom.cdx.json

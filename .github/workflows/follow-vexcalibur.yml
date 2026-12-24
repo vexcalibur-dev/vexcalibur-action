@@ -1,0 +1,72 @@
+name: Follow Vexcalibur releases
+
+on:
+  schedule:
+    - cron: "7,22,37,52 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: follow-vexcalibur
+  cancel-in-progress: false
+
+jobs:
+  update:
+    name: Update to the latest Vexcalibur release
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14.11"
+
+      - name: Copy the lock from a new release
+        id: lock
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/runtime-lock.py update >> "${GITHUB_OUTPUT}"
+
+      - name: Generate pull request token
+        id: token
+        if: steps.lock.outputs.title != ''
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.AUTOMATION_CLIENT_ID }}
+          private-key: ${{ secrets.AUTOMATION_SECRET }}
+          permission-contents: write
+          permission-pull-requests: write
+
+      - name: Open or refresh the pull request
+        id: pull-request
+        if: steps.lock.outputs.title != ''
+        uses: peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03 # v8.1.4
+        with:
+          token: ${{ steps.token.outputs.token }}
+          sign-commits: true
+          branch: automation/vexcalibur-release
+          delete-branch: true
+          add-paths: |
+            action-compatibility.json
+            requirements-runtime.txt
+          commit-message: ${{ steps.lock.outputs.title }}
+          title: ${{ steps.lock.outputs.title }}
+          body: |
+            Vexcalibur published a new release. This copies its tested dependency lock into the action and makes it the default.
+
+            Merging this pull request releases the action. It merges by itself when the required checks pass. If a check fails, it stays open for a maintainer. Don't push to this branch, because the next scheduled run overwrites it. See "Update Vexcalibur" in CONTRIBUTING.md.
+
+      - name: Merge when the required checks pass
+        if: steps.pull-request.outputs.pull-request-number != ''
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          PULL_REQUEST_URL: ${{ steps.pull-request.outputs.pull-request-url }}
+        run: gh pr merge --auto --squash "${PULL_REQUEST_URL}"

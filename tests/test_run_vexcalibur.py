@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import os
 import tempfile
 import unittest
@@ -7,6 +8,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from helpers import (
+    REPO_ROOT,
     managed_install_env,
     read_command_env,
     read_commands,
@@ -17,6 +19,12 @@ from helpers import (
     write_fake_vexcalibur,
     write_shadow_modules,
 )
+
+RUNTIME_LOCK = REPO_ROOT / "requirements-runtime.txt"
+LOCKED_SPEC = json.loads(
+    (REPO_ROOT / "action-compatibility.json").read_text(encoding="utf-8")
+)["vexcalibur_package"]
+UNPINNED_WARNING = "::warning title=Unpinned Vexcalibur dependencies::"
 
 
 class RunVexcaliburScriptTests(unittest.TestCase):
@@ -87,25 +95,18 @@ class RunVexcaliburScriptTests(unittest.TestCase):
                 ),
             )
 
-    def test_package_spec_is_required_when_installing(self) -> None:
-        result = run_script({})
-
-        self.assertEqual(result.returncode, 2)
-        self.assertIn("package-spec is required", result.stderr)
-
     def test_script_runner_does_not_inherit_ambient_vexcalibur_inputs(self) -> None:
         with patch.dict(
             os.environ,
             {
-                "VEXCALIBUR_ALLOW_DEVELOPMENT_PACKAGE_SPEC": "true",
                 "VEXCALIBUR_ALLOW_PUBLIC_OSV": "true",
-                "VEXCALIBUR_PACKAGE_SPEC": "vexcalibur==9.9.9",
+                "VEXCALIBUR_PACKAGE_SPEC": "not-an-exact-release",
             },
         ):
             result = run_script({})
 
         self.assertEqual(result.returncode, 2)
-        self.assertIn("package-spec is required", result.stderr)
+        self.assertIn("RUNNER_TEMP is required", result.stderr)
 
     def test_package_spec_must_be_exact_vexcalibur_release(self) -> None:
         rejected_specs = [
@@ -411,14 +412,16 @@ class RunVexcaliburScriptTests(unittest.TestCase):
                 python_calls.read_text(),
             )
 
-    def test_constraints_file_is_passed_to_pip_install(self) -> None:
+    def test_constraints_file_replaces_the_runtime_lock_in_pip_install(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
             root = Path(tmpdir)
             managed_calls = root / "managed-calls.txt"
             python_calls = root / "python-calls.txt"
             constraints_file = root / "constraints.txt"
             constraints_file.write_text("httpx==0.28.1\n", encoding="utf-8")
-            env = managed_install_env(root, managed_calls, python_calls)
+            env = managed_install_env(
+                root, managed_calls, python_calls, package_spec=LOCKED_SPEC
+            )
             env.update(
                 {
                     "VEXCALIBUR_ARGS": "--help",
@@ -432,8 +435,61 @@ class RunVexcaliburScriptTests(unittest.TestCase):
             self.assertEqual(managed_calls.read_text(), "--help\n")
             self.assertIn(
                 "pip --isolated --no-cache-dir install "
-                f"--constraint {constraints_file} vexcalibur==0.1.0",
+                f"--constraint {constraints_file} {LOCKED_SPEC}\n",
                 python_calls.read_text(),
+            )
+            self.assertNotIn(UNPINNED_WARNING, result.stdout)
+
+    def test_dependency_pinning_follows_the_package_spec(self) -> None:
+        from_lock = f"--only-binary=:all: --require-hashes --requirement {RUNTIME_LOCK}"
+        cases = (
+            # package-spec, development opt-in, pip arguments, warns
+            ("", "false", from_lock, False),
+            (LOCKED_SPEC, "false", from_lock, False),
+            (LOCKED_SPEC, "true", from_lock, False),
+            ("vexcalibur==0.1.0", "false", "vexcalibur==0.1.0", True),
+            (f"{LOCKED_SPEC}.1", "false", f"{LOCKED_SPEC}.1", True),
+            ("./vexcalibur.whl", "true", "./vexcalibur.whl", False),
+        )
+        for spec, allow_development, install_args, warns in cases:
+            with (
+                self.subTest(package_spec=spec, allow_development=allow_development),
+                tempfile.TemporaryDirectory() as tmpdir,
+            ):
+                root = Path(tmpdir)
+                python_calls = root / "python-calls.txt"
+                env = managed_install_env(
+                    root, root / "managed-calls.txt", python_calls, package_spec=spec
+                )
+                env["VEXCALIBUR_ALLOW_DEVELOPMENT_PACKAGE_SPEC"] = allow_development
+
+                result = run_script(env)
+
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn(
+                    f"-I -m pip --isolated --no-cache-dir install {install_args}",
+                    read_commands(python_calls),
+                )
+                self.assertEqual(UNPINNED_WARNING in result.stdout, warns)
+
+    def test_missing_runtime_lock_fails_instead_of_installing_unpinned(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            python_calls = root / "python-calls.txt"
+            env = managed_install_env(
+                root,
+                root / "managed-calls.txt",
+                python_calls,
+                package_spec=LOCKED_SPEC,
+            )
+            env["GITHUB_ACTION_PATH"] = str(root)
+
+            result = run_script(env)
+
+            self.assertEqual(result.returncode, 2)
+            self.assertIn("dependency lock is missing", result.stderr)
+            self.assertFalse(
+                python_calls.exists(), "a missing lock reached the Python boundary"
             )
 
     def test_missing_constraints_file_fails_before_install(self) -> None:

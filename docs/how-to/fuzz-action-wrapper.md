@@ -24,7 +24,7 @@ The setup fake records its argument vector and then replaces itself with the rea
 The reference model then verifies:
 
 - release package policy and validation order;
-- one literal pip argument for the package and one for the constraints path;
+- one literal pip argument for the package and one for the constraints path, or the runtime lock and its hash checks for the locked release;
 - one CLI argument per nonblank line, with exactly one trailing carriage return removed;
 - literal spaces, quotes, metacharacters, glob characters, redirection characters, and Unicode;
 - report capability probing, managed argument insertion, and reserved report

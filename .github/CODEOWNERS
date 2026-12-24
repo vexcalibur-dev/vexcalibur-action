@@ -16,6 +16,7 @@
 /requirements-fuzz.txt @dannysauer
 /requirements-release.in @dannysauer
 /requirements-release.txt @dannysauer
+/requirements-runtime.txt @dannysauer
 /tests/fuzz/ @dannysauer
 /tests/test_action_compatibility.py @dannysauer
 /tests/test_action_contract.py @dannysauer

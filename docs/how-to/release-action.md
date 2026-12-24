@@ -8,6 +8,11 @@ stored in source files. A release tag can never move, be deleted, or be reused.
 If a release is wrong, fix it under a later tag. Mutable aliases are branches,
 not tags.
 
+Most Vexcalibur updates reach this workflow without a maintainer. The
+[follow workflow](../../CONTRIBUTING.md#update-vexcalibur) opens and merges the
+pull request, and the merge starts a release. Use the steps below for every
+other change.
+
 The workflow creates no tag until CI passes for the exact release commit.
 
 ## Before you merge
@@ -19,7 +24,8 @@ Confirm these conditions:
 - `action-compatibility.json` names only the package and Python versions that CI
   exercises.
 - The release and development dependency locks pass the checks in
-  [Contributing](../../CONTRIBUTING.md#refresh-dependency-locks).
+  [Contributing](../../CONTRIBUTING.md#refresh-dependency-locks). CI checks
+  `requirements-runtime.txt` against the Vexcalibur release.
 - The organization enforces GitHub release immutability for the repository.
 - The `vexcalibur-dev` automation GitHub App is installed on this repository.
 - The organization variable `AUTOMATION_CLIENT_ID` and secret
@@ -27,7 +33,7 @@ Confirm these conditions:
 - The organization variable `RELEASE_POLICY_ATTESTATION` contains current
   owner-reviewed ruleset evidence for this repository.
 - The App can read repository administration settings and write repository
-  contents. The active `restricted release tag creation` ruleset allows only
+  contents and pull requests. The active `restricted release tag creation` ruleset allows only
   that App to create `v*` tags. The active `immutable release tags` ruleset
   blocks updates and deletion with no bypass.
 - `gh auth status` succeeds for the maintainer who will verify or dispatch the

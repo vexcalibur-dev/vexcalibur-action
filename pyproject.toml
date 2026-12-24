@@ -2,3 +2,9 @@
 # Ruff 0.17 enables a much larger default rule set. Keep the rules this
 # repository has enforced so far; adopting more is a separate change.
 select = ["E4", "E7", "E9", "F"]
+
+# Skip releases younger than minimumReleaseAge in renovate.json. This lives here,
+# not in scripts/refresh-requirements.sh, because Renovate doesn't apply that age
+# when it refreshes a whole lock. Its uv runs do read this file.
+[tool.uv.pip]
+exclude-newer = "5 days"

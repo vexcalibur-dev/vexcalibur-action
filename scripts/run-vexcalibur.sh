@@ -12,6 +12,8 @@ fi
 runner_temp="${RUNNER_TEMP:-}"
 python_bin="${VEXCALIBUR_PYTHON:-}"
 github_output="${GITHUB_OUTPUT:-}"
+runtime_lock="$GITHUB_ACTION_PATH/requirements-runtime.txt"
+locked_spec=""
 cli_args=()
 generate_command_index=-1
 action_work_dir=""
@@ -22,7 +24,7 @@ venv_python=""
 vexcalibur_bin=""
 
 export -n package_spec allow_development_package_spec constraints_file raw_cli_args
-export -n runner_temp python_bin github_output action_work_dir execution_report_path
+export -n runner_temp python_bin github_output runtime_lock locked_spec action_work_dir execution_report_path
 export -n pip_cache_dir venv_dir venv_python vexcalibur_bin generate_command_index
 unset VEXCALIBUR_ARGS VEXCALIBUR_PURLS args purls
 unset GITHUB_OUTPUT
@@ -42,12 +44,23 @@ unset_python_tool_env() {
   done < <(compgen -e)
 }
 
-validate_package_spec() {
-  if [[ -z "$package_spec" ]]; then
-    echo "package-spec is required" >&2
-    exit 2
+# Reads the Vexcalibur requirement that the action's own lock pins.
+read_locked_spec() {
+  local requirement
+  if [[ -f "$runtime_lock" && -r "$runtime_lock" ]]; then
+    while read -r requirement _; do
+      if [[ "$requirement" == vexcalibur==* ]]; then
+        locked_spec="$requirement"
+        return
+      fi
+    done <"$runtime_lock"
   fi
 
+  echo "the action's dependency lock is missing or not readable: $runtime_lock" >&2
+  exit 2
+}
+
+validate_package_spec() {
   if is_true "$allow_development_package_spec"; then
     return
   fi
@@ -207,6 +220,10 @@ publish_execution_report() {
     "${publisher_args[@]}"
 }
 
+read_locked_spec
+if [[ -z "$package_spec" ]]; then
+  package_spec="$locked_spec"
+fi
 validate_package_spec
 validate_constraints_file
 read_cli_args
@@ -218,9 +235,15 @@ cd "$action_work_dir"
 venv_python="$venv_dir/bin/python"
 pip_install_args=(--isolated --no-cache-dir install)
 if [[ -n "$constraints_file" ]]; then
-  pip_install_args+=(--constraint "$constraints_file")
+  pip_install_args+=(--constraint "$constraints_file" "$package_spec")
+elif [[ "$package_spec" == "$locked_spec" ]]; then
+  pip_install_args+=(--only-binary=:all: --require-hashes --requirement "$runtime_lock")
+else
+  if ! is_true "$allow_development_package_spec"; then
+    echo "::warning title=Unpinned Vexcalibur dependencies::This action release has no dependency lock for the requested package-spec, so pip chooses the dependency versions. Omit package-spec to use the locked release, or set constraints-file."
+  fi
+  pip_install_args+=("$package_spec")
 fi
-pip_install_args+=("$package_spec")
 PIP_CONFIG_FILE=/dev/null PIP_CACHE_DIR="$pip_cache_dir" "$venv_python" -I -m pip "${pip_install_args[@]}"
 
 vexcalibur_bin="$(resolve_vexcalibur_bin)"

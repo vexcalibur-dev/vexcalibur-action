@@ -17,26 +17,22 @@ The action defines these inputs:
 
 | Input | Required | Default | Value |
 | --- | --- | --- | --- |
-| `package-spec` | Yes | None | The single package requirement passed to `pip install`. Release workflows use the exact spec published with the selected Action release. |
+| `package-spec` | No | The locked release | The Vexcalibur requirement to install. Without it, the action installs from its [dependency lock](#dependency-lock). |
 | `allow-development-package-spec` | No | `false` | The exact string `true` permits Git URLs, local wheels, paths, and other non-release package specs. Any other value leaves release-only validation in place. |
-| `constraints-file` | No | Empty | Absolute path to a readable [pip constraints file](https://pip.pypa.io/en/stable/user_guide/#constraints-files). |
+| `constraints-file` | No | Empty | Absolute path to a readable [pip constraints file](https://pip.pypa.io/en/stable/user_guide/#constraints-files). Replaces the action's own dependency lock. |
 | `python-version` | No | `3.14` | Version request passed to `actions/setup-python`. This repository verifies Python 3.10 and 3.14. |
 | `args` | No | `--help` | Newline-separated arguments for the installed `vexcalibur` executable. |
 
 ### `package-spec`
 
-Without the development opt-in, `package-spec` must start with `vexcalibur==` and name one exact release:
+An omitted or empty `package-spec` selects the Vexcalibur release that the action was tested with. The [compatibility reference](compatibility.md) explains how to find that release.
 
-Replace `REPLACE_WITH_VEXCALIBUR_PACKAGE_SPEC` with the value published in the
-selected Action release notes.
+Without the development opt-in, any other value must start with `vexcalibur==` and name one exact release:
 
 ```yaml
 with:
   package-spec: REPLACE_WITH_VEXCALIBUR_PACKAGE_SPEC
 ```
-
-The [compatibility reference](compatibility.md) explains how to read the package
-and Python versions snapshotted by an action release.
 
 Set `allow-development-package-spec: "true"` only for a package source you trust. This example installs the current development branch:
 
@@ -49,9 +45,26 @@ with:
 
 Development specs may be mutable. A package installation can run build code with the job's access to the runner, filesystem, network, and inherited environment.
 
+### Dependency lock
+
+`requirements-runtime.txt` in the action pins one Vexcalibur release and all of its dependencies by version and SHA-256 hash. The release is the one named in `action-compatibility.json`. The dependency pins are the `runtime-constraints.txt` that Vexcalibur tested and published with that release, copied unchanged.
+
+How the action pins dependencies depends on the inputs:
+
+| `package-spec` | `constraints-file` | Dependency versions |
+| --- | --- | --- |
+| Empty, or the locked release | Empty | Pinned by the lock. Pip runs with `--require-hashes` and `--only-binary=:all:`. |
+| Any other release, without the development opt-in | Empty | Chosen by pip on each run. The step prints a warning annotation. |
+| Any other value, with the development opt-in | Empty | Chosen by pip on each run, without a warning. |
+| Any | Set | Limited by the caller's file. The lock isn't used, and the action doesn't require hashes or wheels. |
+
+The match is on the exact text of `package-spec`, so `vexcalibur==1.2.3.0` doesn't match a lock for `vexcalibur==1.2.3`.
+
+A locked install uses wheels only. It fails on a platform or Python version for which a locked package has no wheel. `constraints-file` avoids the lock in that case.
+
 ### `constraints-file`
 
-An exact `package-spec` pins Vexcalibur itself. It doesn't pin packages that Vexcalibur depends on. Pass a complete constraints file when those versions must remain stable:
+The lock covers one Vexcalibur release. Pass a complete constraints file to pin the dependencies of another release, or to choose different versions:
 
 ```yaml
 with:
@@ -68,7 +81,6 @@ Each nonblank line becomes one argument. For example:
 
 ```yaml
 with:
-  package-spec: REPLACE_WITH_VEXCALIBUR_PACKAGE_SPEC
   args: |
     generate
     ${{ github.workspace }}/security/sbom.json
@@ -146,7 +158,8 @@ sequenceDiagram
 ```
 
 In text: the action selects Python, validates the installation inputs, creates a
-temporary virtual environment, and installs one package spec. For a `generate`
+temporary virtual environment, and installs Vexcalibur
+from the lock or from the caller's `package-spec`. For a `generate`
 command, it checks the installed package's public report-schema marker. A
 compatible package receives a private report path. After the command succeeds,
 the Action validates that report and publishes its fields as step outputs.
@@ -156,10 +169,10 @@ exit status flow back to the caller job.
 The implementation applies these controls:
 
 1. The run step starts `/bin/bash` without profile or startup files and clears `BASH_ENV` before the shell starts.
-2. The script validates `package-spec` and `constraints-file`, then converts `args` into an array.
+2. The script reads the locked release, validates `package-spec` and `constraints-file`, then converts `args` into an array.
 3. It removes action argument variables and inherited environment variables whose names begin with `PYTHON`, `PIP_`, or `PIPX_`.
 4. It creates a private work directory and virtual environment under `RUNNER_TEMP` using Python isolated mode.
-5. It runs pip with `--isolated --no-cache-dir`, sets `PIP_CONFIG_FILE=/dev/null`, and uses a private cache path.
+5. It runs pip with `--isolated --no-cache-dir`, sets `PIP_CONFIG_FILE=/dev/null`, and uses a private cache path. For the locked release, it also requires a matching hash for every package.
 6. It resolves `vexcalibur` only from the new virtual environment.
 7. For `generate`, it imports the public
    `EXECUTION_REPORT_SCHEMA_VERSION` marker from the installed package. Schema
@@ -247,7 +260,6 @@ Use a step `id` to consume an output:
   id: vexcalibur
   uses: vexcalibur-dev/vexcalibur-action@REPLACE_WITH_FULL_COMMIT_SHA
   with:
-    package-spec: REPLACE_WITH_VEXCALIBUR_PACKAGE_SPEC
     args: |
       generate
       ${{ github.workspace }}/security/sbom.json
@@ -264,7 +276,7 @@ Use a step `id` to consume an output:
     test -n "$DOCUMENT_SHA256"
 ```
 
-Both placeholders must come from one tested Action release. Create the output
+Replace the placeholder with an Action release commit. Create the output
 directory before this excerpt. The second step succeeds when the Action
 published generation metadata without writing that metadata to the job log.
 
@@ -288,10 +300,10 @@ The action returns the first failure it encounters:
 | Condition | Exit code | Diagnostic |
 | --- | --- | --- |
 | Vexcalibur succeeds | `0` | CLI output appears in the step log. |
-| `package-spec` is empty | `2` | `package-spec is required` |
 | A non-release package spec lacks the development opt-in | `2` | The message requires an exact Vexcalibur release and names the opt-in. |
 | `constraints-file` is relative | `2` | `constraints-file must be an absolute path: ...` |
 | `constraints-file` is missing or unreadable | `2` | `constraints-file does not exist or is not readable: ...` |
+| The action's dependency lock is missing or unreadable | `2` | `the action's dependency lock is missing or not readable: ...` |
 | `RUNNER_TEMP` is empty | `2` | The message says `RUNNER_TEMP` is required for isolation. |
 | The selected Python path is empty or not executable | `2` | The message names `VEXCALIBUR_PYTHON`. |
 | Temporary setup or virtual-environment creation fails | Nonzero setup status | Python or Bash writes the failure to the step log. |

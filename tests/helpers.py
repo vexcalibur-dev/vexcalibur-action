@@ -23,7 +23,7 @@ def run_script(
         [str(SCRIPT)],
         check=False,
         cwd=cwd,
-        env=extra_env,
+        env={"GITHUB_ACTION_PATH": str(REPO_ROOT), **extra_env},
         text=True,
         capture_output=True,
     )
